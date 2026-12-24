@@ -254,7 +254,7 @@ If Temper is not found the fallback returns no plugins, so the config still work
 `istanbul-lib-instrument` is not installed the plugin loads but does nothing: the Coverage switch
 says what to install.
 
-Options: `temperCoverage({ exclude: [/regex/, …] })`. By default it instruments `src/**/*.ts` of the
+Options: `temperCoverage({ exclude: [/regex/, …] })`. By default it instruments `src/**/*.ts` and the Vue components (`src/**/*.vue`, script and template) of the
 Vite root and leaves out `test`/`tests` folders, `*.test.ts`, `*.d.ts` and `node_modules`. Passing
 `exclude` replaces that list.
 

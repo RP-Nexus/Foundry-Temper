@@ -5,7 +5,7 @@
 // Temper carries none of the coverage libraries for it. Without that library the plugin does nothing
 // but say what is missing.
 //
-// While the dev server serves the package's TypeScript it can instrument it, so the page keeps a
+// While the dev server serves the package's TypeScript (and the script of its Vue components) it can instrument it, so the page keeps a
 // count of every line that ran. That is slower, so it starts off; the coverage switch in the Temper
 // tab turns it on and off through POST /__temper/coverage, then reloads Foundry. A build is never
 // touched.
@@ -48,8 +48,14 @@ export default function temperCoverage(options = {}) {
     }
   }
 
-  const shouldInstrument = file =>
-    file.endsWith(".ts") && file.startsWith(`${root}/src/`) && !exclude.some(rule => rule.test(file));
+  // TypeScript files, and a Vue component's own module (its script and its compiled template; the
+  // dev server serves them together as "x.vue", or the script alone as "x.vue?vue&type=script").
+  // A component's styles and other blocks are left alone.
+  const shouldInstrument = (file, query) =>
+    (file.endsWith(".ts") ||
+      (file.endsWith(".vue") && (!/(^|&)type=/.test(query) || /(^|&)type=script(&|$)/.test(query)))) &&
+    file.startsWith(`${root}/src/`) &&
+    !exclude.some(rule => rule.test(file));
 
   /** Instruments the TypeScript the dev server serves, once the switch is on */
   const instrumenting = {
@@ -62,8 +68,8 @@ export default function temperCoverage(options = {}) {
     },
     transform(code, id, transformOptions) {
       if (!state.on || !instrumenter || transformOptions?.ssr) return null;
-      const file = id.split("?")[0];
-      if (!shouldInstrument(file)) return null;
+      const [file, query = ""] = id.split("?");
+      if (!shouldInstrument(file, query)) return null;
       // The map from this code back to the TypeScript is kept in the coverage data, so the page
       // can put each count on the line it came from (the source text is left out to keep it small)
       const { sourcesContent, ...combined } = this.getCombinedSourcemap();
