@@ -12,6 +12,9 @@ import { setState, subscribe, getState } from "./state";
 import { setCoverageEnabled } from "./coverage-switch";
 import { isComponentTestFile, setComponentTestsEnabled } from "./features";
 
+/** How long a test may take when the code is instrumented for coverage (milliseconds) */
+const INSTRUMENTED_TEST_TIMEOUT = 20000;
+
 export type RegisterResult = { ok: true } | { ok: false; reason: string };
 
 /**
@@ -28,6 +31,7 @@ export interface TemperApi {
   /**
    * Run registered tests (all, or only the given packages, files or tests); resolves with the totals
    * for everything shown in the results. Never throws for failing tests. A call during a run joins it.
+   * `testTimeout` defaults to 5 seconds, or 20 when coverage is on (instrumented code is slower).
    */
   run(options?: Omit<RunOptions, "onUpdate">): Promise<Summary>;
   /** The live result trees of the current or last run, or null before any run. */
@@ -113,6 +117,9 @@ export function createApi(): TemperApi {
         try {
           const files = await runTests({
             skipComponentTests: !getState().componentTests,
+            // Instrumented code runs several times slower, and a test that builds documents can
+            // pass in 2 seconds plain and need 8 with coverage on
+            ...(coverageAvailable() ? { testTimeout: INSTRUMENTED_TEST_TIMEOUT } : {}),
             ...options,
             onUpdate: updated =>
               setState({ files: [...mergeResults(previous, updated, partial)] })
