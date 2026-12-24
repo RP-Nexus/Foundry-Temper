@@ -1,5 +1,5 @@
 import type { File, Task, Test } from "@vitest/runner";
-import { failureText, stripAnsi } from "../format";
+import { failureText, stripAnsi, testTitle } from "../format";
 
 export type NodeState = "pass" | "fail" | "run" | "skip" | "pending";
 
@@ -21,6 +21,8 @@ export interface NodeView {
   error?: string;
   /** For a failed test: its name and every error with diff and stack, as copied by a click */
   errorText?: string;
+  /** For a failed test: one single-line entry per error ("path › group › test: message") */
+  errorLines?: string[];
   children?: NodeView[];
   /** What this row's run button runs */
   run: RunTarget;
@@ -44,6 +46,23 @@ function testIdsUnder(node: NodeView): string[] {
   return (node.children ?? []).flatMap(testIdsUnder);
 }
 
+/** Each of a failed test's errors squeezed onto one line, led by the test's name */
+function errorLinesOf(test: Test): string[] {
+  const title = testTitle(test);
+  return (test.result?.errors ?? []).map(error => {
+    const message = stripAnsi(`${error.name ?? "Error"}: ${error.message}`).replace(/\s*\n\s*/g, " ").trim();
+    return `${title}: ${message}`;
+  });
+}
+
+/** Every error of every failed test, in display order, one per line, for copying in one go */
+export function allErrorLines(rows: NodeView[]): string[] {
+  return rows.flatMap(row => [
+    ...(row.errorLines ?? []),
+    ...allErrorLines(row.children ?? [])
+  ]);
+}
+
 function nodeOf(task: Task, filepath: string, isFile: boolean): NodeView {
   if (task.type === "test") {
     const state = testState(task as Test);
@@ -54,6 +73,7 @@ function nodeOf(task: Task, filepath: string, isFile: boolean): NodeView {
       state,
       error: state === "fail" ? stripAnsi(task.result?.errors?.[0]?.message ?? "") : undefined,
       errorText: state === "fail" ? failureText(task as Test) : undefined,
+      errorLines: state === "fail" ? errorLinesOf(task as Test) : undefined,
       run: { files: [filepath], testIds: [task.id] }
     };
   }

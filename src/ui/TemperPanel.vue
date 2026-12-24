@@ -2,7 +2,8 @@
 import { computed, provide } from "vue";
 import CoveragePanel from "./CoveragePanel.vue";
 import TreeNode from "./TreeNode.vue";
-import { failedTarget } from "./snapshot";
+import { copyText } from "./copy-text";
+import { allErrorLines, failedTarget } from "./snapshot";
 import type { RunTarget } from "./snapshot";
 import { meta, summary, tree } from "./view-store";
 
@@ -25,6 +26,16 @@ const summaryText = computed(() => {
 });
 
 const failed = computed(() => failedTarget(tree.value));
+const errorLines = computed(() => allErrorLines(tree.value));
+
+/** Copies every error from the run, one per line */
+async function copyErrors(): Promise<void> {
+  const lines = errorLines.value;
+  if (!lines.length) return;
+  const ok = await copyText(lines.join("\n"));
+  if (ok) ui.notifications?.info(`Temper | Copied ${lines.length} error${lines.length === 1 ? "" : "s"} to the clipboard`);
+  else ui.notifications?.warn("Temper | Could not copy the errors");
+}
 </script>
 
 <template>
@@ -38,6 +49,14 @@ const failed = computed(() => failedTarget(tree.value));
         @click="failed && props.onRun(failed)"
       >
         Run failed
+      </button>
+      <button
+        type="button"
+        :disabled="!errorLines.length"
+        title="Copy every error, one per line"
+        @click="copyErrors"
+      >
+        Copy errors
       </button>
       <span>API {{ meta.version }} · {{ meta.packages.join(", ") || "no packages" }}</span>
       <span class="tp-summary">{{ summaryText }}</span>
