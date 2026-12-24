@@ -1,5 +1,5 @@
 import { runTests, summarize } from "./core";
-import { coverageAvailable, coverageData, coverageSummary, resetCoverage } from "./coverage";
+import { coverageAvailable, coverageData, coverageSummary } from "./coverage";
 import type { CoverageSummary } from "./coverage";
 import { coverageReport } from "./coverage-report";
 import { mergeResults } from "./merge";
@@ -35,7 +35,8 @@ export interface TemperApi {
   /**
    * What the last run covered of the code that was instrumented, in total and file by file; null
    * until a run has finished or when the code wasn't instrumented (see coverageAvailable).
-   * A full run counts from scratch; a run of part of the tests adds to the earlier ones.
+   * It counts everything that has run since the page loaded: loading the code itself (declarations,
+   * constants) as well as the tests, and every run adds to the last. Reload the page to start over.
    */
   coverage(): CoverageSummary | null;
   /** Why the last run's coverage couldn't be worked out; empty when it could (or wasn't asked for). */
@@ -67,9 +68,6 @@ export interface TemperApi {
 export function createApi(): TemperApi {
   // The runner keeps its collection state in module globals, so two runs must never overlap
   let inFlight: Promise<Summary> | null = null;
-  // Has coverage been counted from scratch since the code started? Until then, the first run
-  // (even a partial one) clears what was counted while the page loaded.
-  let coverageStarted = false;
 
   return {
     version: API_VERSION,
@@ -97,11 +95,6 @@ export function createApi(): TemperApi {
           options.namePattern
       );
       const previous = getState().files;
-      // Coverage counts what the tests ran: a full run starts from zero, a partial one adds on
-      if (coverageAvailable() && (!partial || !coverageStarted)) {
-        resetCoverage();
-        coverageStarted = true;
-      }
       inFlight = (async () => {
         try {
           const files = await runTests({
