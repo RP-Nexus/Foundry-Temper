@@ -1,0 +1,110 @@
+import type { File, Task, Test } from "@vitest/runner";
+import { failureText, stripAnsi } from "../format";
+
+export type NodeState = "pass" | "fail" | "run" | "skip" | "pending";
+
+/** What to run when a row's run button is clicked (the options `api.run` takes) */
+export interface RunTarget {
+  packageIds?: string[];
+  files?: string[];
+  testIds?: string[];
+}
+
+/** What the results view needs to draw one row: plain data, nothing live from the runner */
+export interface NodeView {
+  /** Stable across updates, so Vue can keep each row's element */
+  id: string;
+  name: string;
+  /** A package is the category, then its files, then the groups (describe blocks) and tests */
+  kind: "package" | "file" | "suite" | "test";
+  state: NodeState;
+  error?: string;
+  /** For a failed test: its name and every error with diff and stack, as copied by a click */
+  errorText?: string;
+  children?: NodeView[];
+  /** What this row's run button runs */
+  run: RunTarget;
+}
+
+function testState(test: Test): NodeState {
+  const state = test.result?.state;
+  if (state === "pass") return "pass";
+  if (state === "fail") return "fail";
+  if (state === "run") return "run";
+  if (state === "skip" || state === "todo" || test.mode === "skip" || test.mode === "todo") {
+    return "skip";
+  }
+  // Nothing recorded yet: it is waiting its turn
+  return "pending";
+}
+
+/** The ids of every test at or under a node, for running a whole group */
+function testIdsUnder(node: NodeView): string[] {
+  if (node.kind === "test") return [node.id];
+  return (node.children ?? []).flatMap(testIdsUnder);
+}
+
+function nodeOf(task: Task, filepath: string, isFile: boolean): NodeView {
+  if (task.type === "test") {
+    const state = testState(task as Test);
+    return {
+      id: task.id,
+      name: task.name,
+      kind: "test",
+      state,
+      error: state === "fail" ? stripAnsi(task.result?.errors?.[0]?.message ?? "") : undefined,
+      errorText: state === "fail" ? failureText(task as Test) : undefined,
+      run: { files: [filepath], testIds: [task.id] }
+    };
+  }
+  const children = "tasks" in task ? task.tasks.map(child => nodeOf(child, filepath, false)) : [];
+  const node: NodeView = {
+    id: task.id,
+    // A file is named "<package id>:<path>": the package is shown on its own row
+    name: isFile ? filepath.slice(filepath.indexOf(":") + 1) : task.name,
+    kind: isFile ? "file" : "suite",
+    state: "pending",
+    children,
+    run: { files: [filepath] }
+  };
+  if (!isFile) node.run = { files: [filepath], testIds: testIdsUnder(node) };
+  return node;
+}
+
+/** The runner's live trees as plain rows, grouped under their package */
+export function snapshot(files: File[]): NodeView[] {
+  const packages = new Map<string, NodeView[]>();
+  for (const file of files) {
+    const id = file.filepath.slice(0, file.filepath.indexOf(":"));
+    const list = packages.get(id) ?? [];
+    list.push(nodeOf(file, file.filepath, true));
+    packages.set(id, list);
+  }
+  return [...packages].map(([id, children]) => ({
+    id: `package:${id}`,
+    name: id,
+    kind: "package" as const,
+    state: "pending" as const,
+    children,
+    run: { packageIds: [id] }
+  }));
+}
+
+/** What re-runs every failed test: the files they are in and their ids */
+export function failedTarget(rows: NodeView[]): RunTarget | null {
+  const files = new Set<string>();
+  const testIds: string[] = [];
+  const visit = (node: NodeView, file: string | undefined): void => {
+    const here = node.kind === "file" ? node.run.files?.[0] : file;
+    if (node.kind === "test") {
+      if (node.state === "fail" && here) {
+        files.add(here);
+        testIds.push(node.id);
+      }
+      return;
+    }
+    for (const child of node.children ?? []) visit(child, here);
+  };
+  for (const row of rows) visit(row, undefined);
+  return testIds.length ? { files: [...files], testIds } : null;
+}

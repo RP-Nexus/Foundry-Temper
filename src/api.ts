@@ -1,0 +1,124 @@
+import { runTests, summarize } from "./core";
+import { coverageAvailable, coverageData, coverageSummary, resetCoverage } from "./coverage";
+import type { CoverageSummary } from "./coverage";
+import { mergeResults } from "./merge";
+import type { File, RunOptions, Summary } from "./core";
+import { getPackages, getRefused, registerPackage } from "./registry";
+import type { TestPackage } from "./registry";
+import { API_VERSION, checkCompatibility } from "./version";
+import { setState, subscribe, getState } from "./state";
+import { setCoverageEnabled } from "./coverage-switch";
+
+export type RegisterResult = { ok: true } | { ok: false; reason: string };
+
+/**
+ * The public, versioned surface. Anything not on this object is internal and may change without a
+ * version bump. Changing anything here means bumping API_VERSION (see version.ts) and CHANGELOG.md.
+ */
+export interface TemperApi {
+  /** Semver of this API (not of the module). */
+  readonly version: string;
+  /** Register a package's test files. Refused when `pkg.apiVersion` isn't compatible. */
+  register(pkg: TestPackage): RegisterResult;
+  /** Can a package written against this API version use this copy of Temper? */
+  isCompatible(wanted: string): boolean;
+  /**
+   * Run registered tests (all, or only the given packages, files or tests); resolves with the totals
+   * for everything shown in the results. Never throws for failing tests. A call during a run joins it.
+   */
+  run(options?: Omit<RunOptions, "onUpdate">): Promise<Summary>;
+  /** The live result trees of the current or last run, or null before any run. */
+  results(): File[] | null;
+  /** Subscribe to result changes; returns the unsubscribe function. */
+  onChange(listener: () => void): () => void;
+  /**
+   * What the last run covered of the code that was instrumented, in total and file by file; null
+   * until a run has finished or when the code wasn't instrumented (see coverageAvailable).
+   * A full run counts from scratch; a run of part of the tests adds to the earlier ones.
+   */
+  coverage(): CoverageSummary | null;
+  /** Was the code instrumented, so that a run has coverage to report? */
+  coverageAvailable(): boolean;
+  /** The raw coverage data (what the instrumented code counted), for another tool; null when not instrumented. */
+  coverageData(): object | null;
+  /** Can coverage be turned on from here? Only when Foundry is served by a dev server with Temper's Vite plugin. */
+  coverageSwitchable(): boolean;
+  /**
+   * Turns coverage on or off: asks the dev server to serve the code instrumented (or not), then
+   * reloads the page, because modules already loaded stay as they were. Rejects with the reason
+   * when the server can't.
+   */
+  setCoverage(on: boolean): Promise<void>;
+  /** Ids of registered packages. */
+  packages(): string[];
+  /** Packages whose registration was refused, with the reason. */
+  refused(): { id: string; reason: string }[];
+}
+
+export function createApi(): TemperApi {
+  // The runner keeps its collection state in module globals, so two runs must never overlap
+  let inFlight: Promise<Summary> | null = null;
+  // Has coverage been counted from scratch since the code started? Until then, the first run
+  // (even a partial one) clears what was counted while the page loaded.
+  let coverageStarted = false;
+
+  return {
+    version: API_VERSION,
+
+    register(pkg) {
+      const error = registerPackage(pkg);
+      // A package can register after the tab has drawn (a dev-server system loads late, more so
+      // when its code is instrumented): tell the tab so it lists the package
+      setState({});
+      return error === null ? { ok: true } : { ok: false, reason: error };
+    },
+
+    isCompatible: wanted => checkCompatibility(wanted).ok,
+
+    run(options = {}) {
+      // A second request while one is running gets that run's result
+      if (inFlight) return inFlight;
+      setState({ running: true });
+      // A run of part of the tests (a package, file, group or test) keeps the other results
+      const partial = Boolean(
+        options.packageIds ||
+          options.files ||
+          options.testIds ||
+          options.fileFilter ||
+          options.namePattern
+      );
+      const previous = getState().files;
+      // Coverage counts what the tests ran: a full run starts from zero, a partial one adds on
+      if (coverageAvailable() && (!partial || !coverageStarted)) {
+        resetCoverage();
+        coverageStarted = true;
+      }
+      inFlight = (async () => {
+        try {
+          const files = await runTests({
+            ...options,
+            onUpdate: updated =>
+              setState({ files: [...mergeResults(previous, updated, partial)] })
+          });
+          const merged = mergeResults(previous, files, partial);
+          setState({ files: merged, coverage: coverageSummary() });
+          return summarize(merged);
+        } finally {
+          inFlight = null;
+          setState({ running: false });
+        }
+      })();
+      return inFlight;
+    },
+
+    results: () => getState().files,
+    coverage: () => getState().coverage,
+    coverageAvailable,
+    coverageData,
+    coverageSwitchable: () => getState().coverageServer,
+    setCoverage: setCoverageEnabled,
+    onChange: subscribe,
+    packages: () => getPackages().map(pkg => pkg.id),
+    refused: getRefused
+  };
+}

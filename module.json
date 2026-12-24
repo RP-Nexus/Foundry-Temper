@@ -1,0 +1,10 @@
+{
+  "id": "temper",
+  "title": "Temper",
+  "description": "Runs Vitest-style tests inside Foundry VTT, with hot reload through a Vite dev server.",
+  "version": "0.0.1",
+  "compatibility": { "minimum": "14", "verified": "14" },
+  "authors": [{ "name": "Daedalus11069" }],
+  "esmodules": ["dist/temper.js"],
+  "styles": ["styles/temper.css"]
+}
