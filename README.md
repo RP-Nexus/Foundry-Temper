@@ -290,3 +290,9 @@ node test/smoke.mjs  # after a build: checks the runner core in plain Node, no F
 `dist/` is git-ignored; `vite-plugin.mjs` at the root is committed because systems load it from the
 module folder. `API_VERSION` only changes for a breaking change to an already-released API; add a
 section to [CHANGELOG.md](CHANGELOG.md) when it does.
+
+## License
+
+Temper is released under the [MIT License](LICENSE). `vite-plugin.mjs` and `dist/` bundle third-party
+packages under their own licences: see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which must
+be shipped alongside them.
