@@ -2,12 +2,36 @@
 import { computed, ref } from "vue";
 import type { CoverageMetric } from "../coverage";
 import SourceView from "./SourceView.vue";
-import { coverage, meta } from "./view-store";
+import { copyText } from "./copy-text";
+import { coverage, coverageError, meta } from "./view-store";
 
 const props = defineProps<{
   /** Turns coverage on or off; the page reloads when it works, so only a failure comes back */
   onToggle: (on: boolean) => Promise<void>;
+  /** The gaps in the coverage as text, or null when there is none */
+  onReport: () => string | null;
 }>();
+
+/** Copies the gaps report, to paste where it can be read and acted on */
+async function copyReport(): Promise<void> {
+  const report = props.onReport();
+  if (!report) return;
+  const ok = await copyText(report);
+  if (ok) ui.notifications?.info("Temper | Copied the coverage report to the clipboard");
+  else ui.notifications?.warn("Temper | Could not copy the coverage report: use Save instead");
+}
+
+/** Saves the gaps report as a Markdown file through the browser's download */
+function saveReport(): void {
+  const report = props.onReport();
+  if (!report) return;
+  const url = URL.createObjectURL(new Blob([report], { type: "text/markdown" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "temper-coverage.md";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const switching = ref(false);
 const switchError = ref("");
@@ -76,6 +100,7 @@ const toggleFile = (path: string): void => {
       </span>
     </div>
     <p v-if="switchError" class="tp-err">{{ switchError }}</p>
+    <p v-if="coverageError" class="tp-err">Coverage failed: {{ coverageError }}</p>
     <details v-if="coverage" class="tp-cov">
       <summary>
         Coverage:
@@ -86,6 +111,12 @@ const toggleFile = (path: string): void => {
       </summary>
       <div class="tp-cov-tools">
         <input v-model="filter" type="search" placeholder="Filter files" />
+        <button type="button" title="Copy what is not covered, file by file, as text" @click="copyReport">
+          Copy report
+        </button>
+        <button type="button" title="Save what is not covered as temper-coverage.md" @click="saveReport">
+          Save report
+        </button>
       </div>
       <p class="tp-hint">Click a file to see which of its lines ran.</p>
       <table class="tp-cov-table">

@@ -5,8 +5,11 @@ import {
   checkCompatibility,
   coverageAvailable,
   coverageData,
+  coverageReport,
   coverageSummary,
   lineCoverage,
+  missedFunctions,
+  ranges,
   mergeResults,
   registerPackage,
   resetCoverage,
@@ -210,7 +213,8 @@ globalThis.__coverage__["G:/project/systems/rifts/src/module/moved.ts"] = {
   inputSourceMap: { version: 3, sources: ["moved.ts"], names: [], mappings: "AASA;AACA" },
   statementMap: { 0: loc(1), 1: loc(2), 2: loc(3) },
   fnMap: {},
-  branchMap: { 0: { type: "if", loc: loc(2), locations: [loc(2), loc(2)], line: 2 } },
+  // an if with no else records the else branch with no position at all (this once crashed the report)
+  branchMap: { 0: { type: "if", loc: loc(2), locations: [loc(2), { start: {}, end: {} }] } },
   s: { 0: 3, 1: 0, 2: 0 },
   f: {},
   b: { 0: [0, 0] }
@@ -223,6 +227,16 @@ assert.equal(Object.keys(moved.hits).length, 2, "a statement with no original po
 const withMoved = coverageSummary();
 assert.equal(withMoved.files.find(f => f.file === "src/module/moved.ts").statements.total, 2);
 delete globalThis.__coverage__["G:/project/systems/rifts/src/module/moved.ts"];
+
+// the gaps report: what never ran, file by file, in a form that can be read and acted on
+assert.equal(ranges([3, 4, 5, 9, 11, 12, 4]), "3-5, 9, 11-12");
+assert.deepEqual(missedFunctions("G:/project/systems/rifts/src/module/thing.ts"), [{ name: "b", line: 3 }]);
+const report = coverageReport(coverageSummary());
+assert.match(report, /^# Coverage report \(Temper\)/);
+assert.match(report, /## src\/module\/thing\.ts — lines 50\.0%, 2 not run/);
+assert.match(report, /missed: 3-4/);
+assert.match(report, /partial: 2/);
+assert.match(report, /functions: b \(line 3\)/);
 
 const saved = coverageData();
 assert.notEqual(saved, globalThis.__coverage__, "the saved data is a copy");

@@ -22,7 +22,15 @@ import { getPackages } from "./registry";
 export { registerPackage, getPackages, getRefused } from "./registry";
 export { API_VERSION, checkCompatibility } from "./version";
 export { mergeResults } from "./merge";
-export { coverageAvailable, coverageData, coverageSummary, lineCoverage, resetCoverage } from "./coverage";
+export {
+  coverageAvailable,
+  coverageData,
+  coverageSummary,
+  lineCoverage,
+  missedFunctions,
+  resetCoverage
+} from "./coverage";
+export { coverageReport, ranges } from "./coverage-report";
 export type { TestPackage } from "./registry";
 export type { File, Task, Test } from "@vitest/runner";
 

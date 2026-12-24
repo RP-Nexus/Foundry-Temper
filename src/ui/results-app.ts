@@ -48,7 +48,8 @@ export function createTemperTab(api: TemperApi) {
       refreshView(api);
       this.#view = createApp(TemperPanel, {
         onRun: (target?: RunTarget) => void api.run(target),
-        onCoverage: (on: boolean) => api.setCoverage(on)
+        onCoverage: (on: boolean) => api.setCoverage(on),
+        onReport: () => api.coverageReport()
       });
       this.#view.mount(result);
     }

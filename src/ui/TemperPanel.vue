@@ -10,6 +10,8 @@ const props = defineProps<{
   onRun: (target?: RunTarget) => void;
   /** Turns coverage on or off; the page reloads when it works, so only a failure comes back */
   onCoverage: (on: boolean) => Promise<void>;
+  /** The gaps in the coverage as text, or null when there is none */
+  onReport: () => string | null;
 }>();
 
 // Every row's run button runs its own target
@@ -41,7 +43,7 @@ const failed = computed(() => failedTarget(tree.value));
       <span class="tp-summary">{{ summaryText }}</span>
     </div>
     <div class="tp-body">
-      <CoveragePanel :on-toggle="props.onCoverage" />
+      <CoveragePanel :on-toggle="props.onCoverage" :on-report="props.onReport" />
       <p v-for="problem in meta.refused" :key="problem.id" class="tp-err">{{ problem.reason }}</p>
       <p v-if="!tree.length">No run yet.</p>
       <ul v-else>

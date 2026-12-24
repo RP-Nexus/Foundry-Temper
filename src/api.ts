@@ -1,6 +1,7 @@
 import { runTests, summarize } from "./core";
 import { coverageAvailable, coverageData, coverageSummary, resetCoverage } from "./coverage";
 import type { CoverageSummary } from "./coverage";
+import { coverageReport } from "./coverage-report";
 import { mergeResults } from "./merge";
 import type { File, RunOptions, Summary } from "./core";
 import { getPackages, getRefused, registerPackage } from "./registry";
@@ -37,6 +38,14 @@ export interface TemperApi {
    * A full run counts from scratch; a run of part of the tests adds to the earlier ones.
    */
   coverage(): CoverageSummary | null;
+  /** Why the last run's coverage couldn't be worked out; empty when it could (or wasn't asked for). */
+  coverageError(): string;
+  /**
+   * The gaps in the last run's coverage as Markdown text, for a person or a tool to decide what to
+   * test next: per file, the lines that never ran, the lines only partly run, and the functions never
+   * called. Null when there is no coverage yet.
+   */
+  coverageReport(): string | null;
   /** Was the code instrumented, so that a run has coverage to report? */
   coverageAvailable(): boolean;
   /** The raw coverage data (what the instrumented code counted), for another tool; null when not instrumented. */
@@ -101,7 +110,16 @@ export function createApi(): TemperApi {
               setState({ files: [...mergeResults(previous, updated, partial)] })
           });
           const merged = mergeResults(previous, files, partial);
-          setState({ files: merged, coverage: coverageSummary() });
+          // A coverage problem must not lose the results of the run: show it where the coverage goes
+          let coverage: CoverageSummary | null = null;
+          let coverageError = "";
+          try {
+            coverage = coverageSummary();
+          } catch (error) {
+            coverageError = error instanceof Error ? error.message : String(error);
+            console.error("Temper | couldn't work out the coverage:", error);
+          }
+          setState({ files: merged, coverage, coverageError });
           return summarize(merged);
         } finally {
           inFlight = null;
@@ -113,6 +131,11 @@ export function createApi(): TemperApi {
 
     results: () => getState().files,
     coverage: () => getState().coverage,
+    coverageError: () => getState().coverageError,
+    coverageReport() {
+      const summary = getState().coverage;
+      return summary ? coverageReport(summary) : null;
+    },
     coverageAvailable,
     coverageData,
     coverageSwitchable: () => getState().coverageServer,

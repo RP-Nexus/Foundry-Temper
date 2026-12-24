@@ -22,6 +22,7 @@ export const meta = shallowRef<{
   coverageSwitchable: boolean;
 }>({ version: "", packages: [], refused: [], coverageAvailable: false, coverageSwitchable: false });
 export const coverage = shallowRef<CoverageSummary | null>(null);
+export const coverageError = shallowRef("");
 
 /** Reads the API's current results into the refs the view draws from */
 export function refreshView(api: TemperApi): void {
@@ -36,4 +37,5 @@ export function refreshView(api: TemperApi): void {
     coverageSwitchable: api.coverageSwitchable()
   };
   coverage.value = api.coverage();
+  coverageError.value = api.coverageError();
 }

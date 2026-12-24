@@ -89,14 +89,17 @@ function originalPositions(file: RawFile): Maps {
   const cached = originalMaps.get(file.path);
   if (cached) return cached;
   const trace = file.inputSourceMap ? new TraceMap(file.inputSourceMap as never) : null;
-  const move = (at: Position): Position | null => {
+  const move = (at: Position | undefined): Position | null => {
+    // An implicit else branch is recorded with no position at all
+    if (!at || typeof at.line !== "number" || typeof at.column !== "number") return null;
     if (!trace) return at;
     const found = originalPositionFor(trace, { line: at.line, column: at.column });
     if (found.line !== null) return { line: found.line, column: found.column };
     const next = originalPositionFor(trace, { line: at.line, column: at.column, bias: LEAST_UPPER_BOUND });
     return next.line !== null ? { line: next.line, column: next.column } : null;
   };
-  const span = (from: Span): Span | null => {
+  const span = (from: Span | undefined): Span | null => {
+    if (!from) return null;
     const start = move(from.start);
     if (!start) return null;
     // An end that can't be placed is taken to be the start's line: only whole lines are reported
@@ -118,7 +121,7 @@ function originalPositions(file: RawFile): Maps {
     moved.branchMap[key] = {
       ...from,
       loc,
-      locations: from.locations.map(each => span(each) ?? nowhere),
+      locations: (from.locations ?? []).map(each => span(each) ?? nowhere),
       line: loc.start.line
     };
   }
@@ -178,6 +181,17 @@ export function coverageSummary(): CoverageSummary | null {
       ...figures(map.fileCoverageFor(file).toSummary() as never)
     }))
   };
+}
+
+/** Functions of one file that never ran, from the counters held right now; null when the file isn't known */
+export function missedFunctions(path: string): { name: string; line: number }[] | null {
+  const entry = raw()?.[path];
+  if (!entry) return null;
+  const maps = originalPositions(entry);
+  return Object.entries(maps.fnMap)
+    .filter(([key]) => (entry.f[key] ?? 0) === 0)
+    .map(([, fn]) => ({ name: fn.name, line: fn.loc.start.line }))
+    .sort((a, b) => a.line - b.line);
 }
 
 /** Which lines of one file ran, from the counters held right now; null when the file isn't known */
