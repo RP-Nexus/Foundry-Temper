@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, provide } from "vue";
+import { computed, provide, ref } from "vue";
 import CoveragePanel from "./CoveragePanel.vue";
+import FeatureSwitch from "./FeatureSwitch.vue";
 import TreeNode from "./TreeNode.vue";
 import { copyText } from "./copy-text";
 import { allErrorLines, failedTarget } from "./snapshot";
 import type { RunTarget } from "./snapshot";
-import { meta, summary, tree } from "./view-store";
+import { coverage, meta, summary, tree } from "./view-store";
 
 const props = defineProps<{
   onRun: (target?: RunTarget) => void;
@@ -13,6 +14,8 @@ const props = defineProps<{
   onCoverage: (on: boolean) => Promise<void>;
   /** The gaps in the coverage as text, or null when there is none */
   onReport: () => string | null;
+  /** Switches the component test files on or off */
+  onComponents: (on: boolean) => void;
 }>();
 
 // Every row's run button runs its own target
@@ -23,6 +26,29 @@ const summaryText = computed(() => {
   if (!s) return "";
   const base = `${s.passed} passed, ${s.failed} failed, ${s.skipped} skipped`;
   return s.pending ? `${base}, ${s.pending} to run` : base;
+});
+
+const switching = ref(false);
+const switchError = ref("");
+
+/** Turns coverage on or off: the page reloads when it works, so only a failure comes back */
+async function toggleCoverage(): Promise<void> {
+  switching.value = true;
+  switchError.value = "";
+  try {
+    await props.onCoverage(!meta.value.coverageAvailable);
+  } catch (error) {
+    switchError.value = error instanceof Error ? error.message : String(error);
+    switching.value = false;
+  }
+}
+
+const coverageHint = computed(() => {
+  if (meta.value.coverageMissing && !meta.value.coverageAvailable) return meta.value.coverageMissing;
+  if (meta.value.coverageAvailable) return coverage.value ? "" : "Run the tests to see it.";
+  return meta.value.coverageSwitchable
+    ? "Turn it on, then run the tests."
+    : "Needs Foundry opened through a Vite dev server that uses Temper's plugin.";
 });
 
 const failed = computed(() => failedTarget(tree.value));
@@ -62,7 +88,36 @@ async function copyErrors(): Promise<void> {
       <span class="tp-summary">{{ summaryText }}</span>
     </div>
     <div class="tp-body">
-      <CoveragePanel :on-toggle="props.onCoverage" :on-report="props.onReport" />
+      <div class="tp-features">
+        <FeatureSwitch
+          v-if="meta.componentTestFiles > 0"
+          label="Component tests"
+          :on="meta.componentTests"
+          :title="
+            meta.componentTests
+              ? 'Component tests are included in runs. Click to leave them out.'
+              : 'Component tests are left out of runs. Click to include them.'
+          "
+          :hint="`${meta.componentTestFiles} file${meta.componentTestFiles === 1 ? '' : 's'} that mount Vue components.`"
+          @toggle="props.onComponents(!meta.componentTests)"
+        />
+        <FeatureSwitch
+          v-if="meta.coverageSwitchable || meta.coverageAvailable"
+          label="Coverage"
+          :on="meta.coverageAvailable"
+          :busy="switching"
+          :title="
+            meta.coverageAvailable
+              ? 'Turn coverage off (Foundry reloads once)'
+              : 'Turn coverage on (Foundry reloads once)'
+          "
+          :hint="switching ? 'Reloading…' : coverageHint"
+          @toggle="toggleCoverage"
+        />
+        <p v-else-if="!meta.coverageAvailable" class="tp-hint">{{ coverageHint }}</p>
+        <p v-if="switchError" class="tp-err">{{ switchError }}</p>
+      </div>
+      <CoveragePanel :on-report="props.onReport" />
       <p v-for="problem in meta.refused" :key="problem.id" class="tp-err">{{ problem.reason }}</p>
       <p v-if="!tree.length">No run yet.</p>
       <ul v-else>

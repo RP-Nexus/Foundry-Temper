@@ -17,6 +17,7 @@ import type {
 } from "@vitest/runner";
 import { getExpect, setCurrentTestName } from "./expect";
 import { failureText } from "./format";
+import { isComponentTestFile } from "./features";
 import { getPackages } from "./registry";
 
 export { registerPackage, getPackages, getRefused } from "./registry";
@@ -31,6 +32,9 @@ export {
   resetCoverage
 } from "./coverage";
 export { coverageReport, ranges } from "./coverage-report";
+export { provideCoverageLibs } from "./coverage-libs";
+export type { CoverageLibs } from "./coverage-libs";
+export { COMPONENT_MARK, isComponentTestFile } from "./features";
 export type { TestPackage } from "./registry";
 export type { File, Task, Test } from "@vitest/runner";
 
@@ -45,6 +49,8 @@ export interface RunOptions {
   testIds?: string[];
   /** Only run tests whose full name matches. */
   namePattern?: RegExp;
+  /** Leave out the component test files (see features.ts), so they aren't even loaded. */
+  skipComponentTests?: boolean;
   /** Called after every test and suite finishes, with the live file trees. */
   onUpdate?: (files: File[]) => void;
   testTimeout?: number;
@@ -180,6 +186,7 @@ export async function runTests(options: RunOptions = {}): Promise<File[]> {
     for (const [path, load] of Object.entries(pkg.files)) {
       const key = `${pkg.id}:${path}`;
       if (options.fileFilter && !path.includes(options.fileFilter)) continue;
+      if (options.skipComponentTests && isComponentTestFile(path)) continue;
       if (options.files && !options.files.includes(key)) continue;
       loaders[key] = load;
     }

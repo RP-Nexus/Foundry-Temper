@@ -1,3 +1,4 @@
+import type { CoverageLibs } from "./coverage-libs";
 import { checkCompatibility } from "./version";
 
 /** A package (system or module) that has tests: file path -> lazy loader of that test file. */
@@ -7,6 +8,12 @@ export interface TestPackage {
   /** The Temper API version this package was written against, e.g. "1.0.0". */
   apiVersion: string;
   files: Record<string, () => Promise<unknown>>;
+  /**
+   * Gives Temper the libraries coverage needs (`istanbul-lib-coverage` as `libCoverage` and
+   * `@jridgewell/trace-mapping` as `traceMapping`), so the package installs them and Temper carries
+   * none. Only asked for when a run finds coverage on. Leave it out when you don't use coverage.
+   */
+  coverageLibraries?: () => Promise<CoverageLibs>;
 }
 
 const packages = new Map<string, TestPackage>();

@@ -1,17 +1,21 @@
 // Plain-Node check of the runner core (no Foundry): npm run build && node test/smoke.mjs
 import assert from "node:assert/strict";
+import libCoverage from "istanbul-lib-coverage";
+import * as traceMapping from "@jridgewell/trace-mapping";
 import {
   API_VERSION,
   checkCompatibility,
   coverageAvailable,
   coverageData,
   coverageReport,
+  isComponentTestFile,
   coverageSummary,
   lineCoverage,
   missedFunctions,
   ranges,
   mergeResults,
   registerPackage,
+  provideCoverageLibs,
   resetCoverage,
   runTests,
   summarize
@@ -173,6 +177,8 @@ assert.equal(noEarlier.pending, 5);
 assert.equal(noEarlier.skipped, 1);
 
 // coverage: counters kept by instrumented code in globalThis.__coverage__
+// (the libraries it reads them with come from the package, not from Temper)
+provideCoverageLibs({ libCoverage, traceMapping });
 assert.equal(coverageAvailable(), false, "no coverage until the code is instrumented");
 assert.equal(coverageSummary(), null);
 assert.equal(coverageData(), null);
@@ -244,5 +250,27 @@ resetCoverage();
 assert.equal(coverageSummary().total.statements.covered, 0, "a reset zeroes every counter");
 assert.equal(saved["G:/project/systems/rifts/src/module/thing.ts"].s[0], 1, "...but not the copy");
 delete globalThis.__coverage__;
+
+// component tests: told apart by name, and left out (never loaded) when switched off
+assert.equal(isComponentTestFile("ui/a.component.foundry.test.ts"), true);
+assert.equal(isComponentTestFile("ui/a.foundry.test.ts"), false);
+let componentLoads = 0;
+registerPackage({
+  id: "components",
+  apiVersion: API_VERSION,
+  files: {
+    "plain.test.ts": async () => { describe("plain", () => { it("runs", () => {}); }); },
+    "panel.component.test.ts": async () => {
+      componentLoads++;
+      describe("panel", () => { it("mounts", () => {}); });
+    }
+  }
+});
+const withComponents = await runTests({ packageIds: ["components"] });
+assert.equal(componentLoads, 1, "loaded when not skipped");
+assert.equal(summarize(withComponents).total, 2);
+const withoutComponents = await runTests({ packageIds: ["components"], skipComponentTests: true });
+assert.equal(componentLoads, 1, "not loaded at all when skipped");
+assert.equal(summarize(withoutComponents).total, 1);
 
 console.log("smoke ok");

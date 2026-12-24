@@ -6,8 +6,6 @@ import { copyText } from "./copy-text";
 import { coverage, coverageError, meta } from "./view-store";
 
 const props = defineProps<{
-  /** Turns coverage on or off; the page reloads when it works, so only a failure comes back */
-  onToggle: (on: boolean) => Promise<void>;
   /** The gaps in the coverage as text, or null when there is none */
   onReport: () => string | null;
 }>();
@@ -31,20 +29,6 @@ function saveReport(): void {
   link.download = "temper-coverage.md";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-const switching = ref(false);
-const switchError = ref("");
-
-async function toggle(): Promise<void> {
-  switching.value = true;
-  switchError.value = "";
-  try {
-    await props.onToggle(!meta.value.coverageAvailable);
-  } catch (error) {
-    switchError.value = error instanceof Error ? error.message : String(error);
-    switching.value = false;
-  }
 }
 
 const filter = ref("");
@@ -71,35 +55,6 @@ const toggleFile = (path: string): void => {
 
 <template>
   <section class="tp-cov-wrap">
-    <div class="tp-cov-head">
-      <button
-        v-if="meta.coverageSwitchable || meta.coverageAvailable"
-        type="button"
-        role="switch"
-        class="tp-switch"
-        :aria-checked="meta.coverageAvailable"
-        :disabled="switching"
-        :title="
-          meta.coverageAvailable
-            ? 'Turn coverage off (Foundry reloads once)'
-            : 'Turn coverage on (Foundry reloads once)'
-        "
-        @click="toggle"
-      >
-        <span class="tp-switch-track"><span class="tp-switch-knob"></span></span>
-        <span>{{ switching ? "Reloading…" : meta.coverageAvailable ? "Coverage on" : "Coverage off" }}</span>
-      </button>
-      <span v-if="!meta.coverageAvailable && meta.coverageSwitchable" class="tp-hint">
-        Turn it on, then run the tests.
-      </span>
-      <span v-else-if="meta.coverageAvailable && !coverage" class="tp-hint">
-        Run the tests to see it.
-      </span>
-      <span v-else-if="!meta.coverageSwitchable && !meta.coverageAvailable" class="tp-hint">
-        Needs Foundry opened through a Vite dev server that uses Temper's plugin.
-      </span>
-    </div>
-    <p v-if="switchError" class="tp-err">{{ switchError }}</p>
     <p v-if="coverageError" class="tp-err">Coverage failed: {{ coverageError }}</p>
     <details v-if="coverage" class="tp-cov">
       <summary>

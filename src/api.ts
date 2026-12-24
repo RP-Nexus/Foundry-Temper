@@ -1,5 +1,6 @@
 import { runTests, summarize } from "./core";
 import { coverageAvailable, coverageData, coverageSummary } from "./coverage";
+import { loadCoverageLibs } from "./coverage-libs";
 import type { CoverageSummary } from "./coverage";
 import { coverageReport } from "./coverage-report";
 import { mergeResults } from "./merge";
@@ -9,6 +10,7 @@ import type { TestPackage } from "./registry";
 import { API_VERSION, checkCompatibility } from "./version";
 import { setState, subscribe, getState } from "./state";
 import { setCoverageEnabled } from "./coverage-switch";
+import { isComponentTestFile, setComponentTestsEnabled } from "./features";
 
 export type RegisterResult = { ok: true } | { ok: false; reason: string };
 
@@ -53,12 +55,24 @@ export interface TemperApi {
   coverageData(): object | null;
   /** Can coverage be turned on from here? Only when Foundry is served by a dev server with Temper's Vite plugin. */
   coverageSwitchable(): boolean;
+  /** What the package has to install before coverage can work (the instrumenter), or empty when nothing is missing. */
+  coverageMissing(): string;
   /**
    * Turns coverage on or off: asks the dev server to serve the code instrumented (or not), then
    * reloads the page, because modules already loaded stay as they were. Rejects with the reason
    * when the server can't.
    */
   setCoverage(on: boolean): Promise<void>;
+  /**
+   * Are the component test files switched on? They are the registered files with ".component." in
+   * their name (a.component.foundry.test.ts). On by default; when off they are left out of every run
+   * and never loaded, so a package that doesn't have the Vue test tools installed isn't affected.
+   */
+  componentTests(): boolean;
+  /** Switch the component test files on or off. Kept in this browser. */
+  setComponentTests(on: boolean): void;
+  /** How many registered files are component tests, on or off. */
+  componentTestFileCount(): number;
   /** Ids of registered packages. */
   packages(): string[];
   /** Packages whose registration was refused, with the reason. */
@@ -98,6 +112,7 @@ export function createApi(): TemperApi {
       inFlight = (async () => {
         try {
           const files = await runTests({
+            skipComponentTests: !getState().componentTests,
             ...options,
             onUpdate: updated =>
               setState({ files: [...mergeResults(previous, updated, partial)] })
@@ -107,6 +122,7 @@ export function createApi(): TemperApi {
           let coverage: CoverageSummary | null = null;
           let coverageError = "";
           try {
+            if (coverageAvailable()) await loadCoverageLibs(getPackages().map(pkg => pkg.coverageLibraries));
             coverage = coverageSummary();
           } catch (error) {
             coverageError = error instanceof Error ? error.message : String(error);
@@ -132,7 +148,15 @@ export function createApi(): TemperApi {
     coverageAvailable,
     coverageData,
     coverageSwitchable: () => getState().coverageServer,
+    coverageMissing: () => getState().coverageMissing,
     setCoverage: setCoverageEnabled,
+    componentTests: () => getState().componentTests,
+    setComponentTests(on) {
+      setComponentTestsEnabled(on);
+      setState({ componentTests: on });
+    },
+    componentTestFileCount: () =>
+      getPackages().reduce((sum, pkg) => sum + Object.keys(pkg.files).filter(isComponentTestFile).length, 0),
     onChange: subscribe,
     packages: () => getPackages().map(pkg => pkg.id),
     refused: getRefused

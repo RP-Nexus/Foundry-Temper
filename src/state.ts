@@ -1,5 +1,6 @@
 import type { File } from "@vitest/runner";
 import type { CoverageSummary } from "./coverage";
+import { componentTestsEnabled } from "./features";
 
 export interface RunState {
   running: boolean;
@@ -8,11 +9,15 @@ export interface RunState {
   coverage: CoverageSummary | null;
   /** Is Foundry served by a dev server that can instrument code (Temper's Vite plugin)? */
   coverageServer: boolean;
+  /** What the package must install for coverage to work (from the dev server), or empty */
+  coverageMissing: string;
   /** Why the coverage of the last run couldn't be worked out, or empty */
   coverageError: string;
+  /** Are the component test files (those with ".component." in the name) switched on? */
+  componentTests: boolean;
 }
 
-let state: RunState = { running: false, files: null, coverage: null, coverageServer: false, coverageError: "" };
+let state: RunState = { running: false, files: null, coverage: null, coverageServer: false, coverageMissing: "", coverageError: "", componentTests: componentTestsEnabled() };
 const listeners = new Set<() => void>();
 
 export function getState(): RunState {

@@ -15,7 +15,7 @@ const api = createApi();
 globalThis.temper = api;
 
 // Whether the coverage switch can work here (the tab shows it from the first draw it learns this)
-void probeCoverageServer().then(found => setState({ coverageServer: found }));
+void probeCoverageServer().then(({ found, missing }) => setState({ coverageServer: found, coverageMissing: missing }));
 
 /** Opens the Temper tab in the sidebar (expanding the sidebar if it is collapsed) */
 function open(): void {

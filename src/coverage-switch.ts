@@ -5,15 +5,23 @@
  */
 const ENDPOINT = "/__temper/coverage";
 
+export interface CoverageServer {
+  /** Is there a dev server with Temper's plugin behind this page? */
+  found: boolean;
+  /** What the package must install before coverage can work, or empty */
+  missing: string;
+}
+
 /** Does the server Foundry was loaded from have Temper's plugin? Asked once, at startup. */
-export async function probeCoverageServer(): Promise<boolean> {
+export async function probeCoverageServer(): Promise<CoverageServer> {
   try {
     const response = await fetch(ENDPOINT);
-    if (!response.ok) return false;
-    const body: unknown = await response.json();
-    return typeof body === "object" && body !== null && "on" in body;
+    if (!response.ok) return { found: false, missing: "" };
+    const body = (await response.json()) as { on?: unknown; missing?: unknown } | null;
+    if (typeof body !== "object" || body === null || !("on" in body)) return { found: false, missing: "" };
+    return { found: true, missing: typeof body.missing === "string" ? body.missing : "" };
   } catch {
-    return false;
+    return { found: false, missing: "" };
   }
 }
 
@@ -33,6 +41,9 @@ export async function setCoverageEnabled(on: boolean): Promise<void> {
     throw new Error("The dev server didn't answer. Open Foundry through the Vite dev server.");
   }
   if (!response.ok) {
+    // The plugin says what is wrong when it can (for example the library the package must install)
+    const said = await response.json().then((body: { error?: string }) => body?.error, () => undefined);
+    if (said && response.status !== 403) throw new Error(said);
     throw new Error(
       `The server refused (${response.status}). Coverage needs Foundry opened through a Vite dev server that uses Temper's plugin (vite-plugin.mjs).`
     );

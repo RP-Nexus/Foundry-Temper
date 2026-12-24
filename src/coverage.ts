@@ -1,5 +1,4 @@
-import libCoverage from "istanbul-lib-coverage";
-import { TraceMap, originalPositionFor, LEAST_UPPER_BOUND } from "@jridgewell/trace-mapping";
+import { coverageLibs } from "./coverage-libs";
 
 /**
  * Coverage of the code the tests ran. It only exists when the system's code was instrumented while
@@ -88,6 +87,7 @@ const originalMaps = new Map<string, Maps>();
 function originalPositions(file: RawFile): Maps {
   const cached = originalMaps.get(file.path);
   if (cached) return cached;
+  const { TraceMap, originalPositionFor, LEAST_UPPER_BOUND } = coverageLibs().traceMapping;
   const trace = file.inputSourceMap ? new TraceMap(file.inputSourceMap as never) : null;
   const move = (at: Position | undefined): Position | null => {
     // An implicit else branch is recorded with no position at all
@@ -169,7 +169,7 @@ function figures(summary: {
 export function coverageSummary(): CoverageSummary | null {
   const data = raw();
   if (!data) return null;
-  const map = libCoverage.createCoverageMap(
+  const map = coverageLibs().libCoverage.createCoverageMap(
     Object.fromEntries(Object.entries(data).map(([path, file]) => [path, fileData(file)])) as never
   );
   return {
@@ -199,7 +199,7 @@ export function lineCoverage(path: string): LineCoverage | null {
   const data = raw();
   const entry = data?.[path];
   if (!entry) return null;
-  const file = libCoverage.createFileCoverage(fileData(entry) as never);
+  const file = coverageLibs().libCoverage.createFileCoverage(fileData(entry) as never);
   const hits = file.getLineCoverage() as Record<number, number>;
   const byLine = file.getBranchCoverageByLine() as Record<number, { covered: number; total: number }>;
   const partial = Object.entries(byLine)

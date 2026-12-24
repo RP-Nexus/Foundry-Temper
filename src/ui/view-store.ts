@@ -20,7 +20,22 @@ export const meta = shallowRef<{
   coverageAvailable: boolean;
   /** Can a package turn coverage on from here? */
   coverageSwitchable: boolean;
-}>({ version: "", packages: [], refused: [], coverageAvailable: false, coverageSwitchable: false });
+  /** What the package must install for coverage, or empty */
+  coverageMissing: string;
+  /** Are the component test files switched on? */
+  componentTests: boolean;
+  /** How many registered test files are component tests */
+  componentTestFiles: number;
+}>({
+  version: "",
+  packages: [],
+  refused: [],
+  coverageAvailable: false,
+  coverageSwitchable: false,
+  coverageMissing: "",
+  componentTests: true,
+  componentTestFiles: 0
+});
 export const coverage = shallowRef<CoverageSummary | null>(null);
 export const coverageError = shallowRef("");
 
@@ -34,7 +49,10 @@ export function refreshView(api: TemperApi): void {
     packages: api.packages(),
     refused: api.refused(),
     coverageAvailable: api.coverageAvailable(),
-    coverageSwitchable: api.coverageSwitchable()
+    coverageSwitchable: api.coverageSwitchable(),
+    coverageMissing: api.coverageMissing(),
+    componentTests: api.componentTests(),
+    componentTestFiles: api.componentTestFileCount()
   };
   coverage.value = api.coverage();
   coverageError.value = api.coverageError();

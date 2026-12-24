@@ -88,3 +88,7 @@
 .tp-root .tp-switch-knob { position: absolute; top: 2px; left: 2px; width: calc(1rem - 4px); height: calc(1rem - 4px); border-radius: 50%; background: #ddd; transition: left 0.15s; }
 .tp-root .tp-switch[aria-checked="true"] .tp-switch-track { background: #2e8b57; }
 .tp-root .tp-switch[aria-checked="true"] .tp-switch-knob { left: calc(100% - 1rem + 2px); }
+
+/* Optional features: one switch per row */
+.tp-root .tp-features { margin: 0.2rem 0 0.4rem; }
+.tp-root .tp-feature { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }

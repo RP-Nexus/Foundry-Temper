@@ -2,8 +2,9 @@
 
 Vitest-style tests that run **inside Foundry VTT**, against the real `game`, real documents and the
 real sheets. A system or module registers its test files with Temper; you run them from the Temper
-tab in the sidebar (GM only) or from the console. With a Vite dev server you also get hot reload and
-line-by-line coverage.
+tab in the sidebar (GM only) or from the console. Two optional features can be switched on from the
+tab, each needing a few packages that **your package installs** (Temper carries none of them):
+[component tests](#component-tests) and [coverage](#coverage).
 
 - Foundry v14.
 - Test files use the Vitest API: `describe`, `it`, `test`, `expect` (every Vitest matcher),
@@ -17,9 +18,11 @@ line-by-line coverage.
 2. [Run tests](#run-tests)
 3. [Write tests](#write-tests)
 4. [Register a package's tests](#register-a-packages-tests)
-5. [Coverage](#coverage)
-6. [Console API](#console-api)
-7. [Developing Temper itself](#developing-temper-itself)
+5. [Optional features: what to install](#optional-features-what-to-install)
+6. [Component tests](#component-tests)
+7. [Coverage](#coverage)
+8. [Console API](#console-api)
+9. [Developing Temper itself](#developing-temper-itself)
 
 ## Install
 
@@ -114,7 +117,14 @@ function register(temper) {
   for (const path of Object.keys(import.meta.glob("./**/*.foundry.test.ts"))) {
     files[path] = () => importFresh(path);
   }
-  const result = temper.register({ id: "my-system", label: "My System", apiVersion: API, files });
+  const result = temper.register({
+    id: "my-system",
+    label: "My System",
+    apiVersion: API,
+    files,
+    // Only for coverage (see below); leave it out if you don't use it
+    coverageLibraries: import.meta.env.DEV ? () => import("./coverage-libraries") : undefined
+  });
   if (!result.ok) console.warn(`Temper refused the tests: ${result.reason}`);
 }
 
@@ -162,16 +172,68 @@ the same `id` replaces the old entry (this is what hot reload does). Check the o
 The refusal also shows in the Temper tab. The API version is independent of the module's version; see
 [CHANGELOG.md](CHANGELOG.md).
 
+## Optional features: what to install
+
+Temper bundles only the test runner. The two optional features use libraries that your package
+installs as **dev dependencies**, so a package that doesn't use a feature installs nothing for it.
+Switches for both are in the **Features** list at the top of the Temper tab.
+
+| Feature | Install in your package | Also needed |
+| --- | --- | --- |
+| Component tests | `@vue/test-utils` | name the files `*.component.*` |
+| Coverage | `istanbul-lib-instrument`, `istanbul-lib-coverage`, `@jridgewell/trace-mapping` | the plugin in your `vite.config`, and a `coverageLibraries` loader in `register()` |
+
+```
+npm install --save-dev @vue/test-utils
+npm install --save-dev istanbul-lib-instrument istanbul-lib-coverage @jridgewell/trace-mapping
+```
+
+Both libraries are only loaded by the dev server. Keep them out of production builds the same way as
+the tests (see [Keep tests out of production builds](#keep-tests-out-of-production-builds)).
+
+## Component tests
+
+Tests that mount a Vue component and click on it are kept apart: give the file `.component.` in its
+name (`skills-tab.component.foundry.test.ts`). The Temper tab then shows a **Component tests**
+switch (on by default, remembered in the browser). When it's off those files are left out of every
+run and never even loaded. Temper doesn't depend on `@vue/test-utils`: your package installs it and
+imports it in those files, and a package that doesn't have it is never affected.
+
+```ts
+// skills-tab.component.foundry.test.ts
+import { mount } from "@vue/test-utils";
+import SkillsTab from "@src/SkillsTab.vue";
+
+it("lists the skills", () => {
+  const wrapper = mount(SkillsTab, { props: { skills: ["Climb"] } });
+  expect(wrapper.text()).toContain("Climb");
+});
+```
+
+The component is mounted in Foundry's own page, so it can use the real `game`, documents and
+styles. Components that need app plugins (Pinia, PrimeVue, …) get them through `mount`'s
+`global.plugins` option; a small `mountComponent()` helper in your tests keeps that in one place.
+Unmount what you mount (`wrapper.unmount()`) in `afterEach`.
+
 ## Coverage
 
 Coverage tells you which lines, statements, branches and functions of your code ran. It needs your
 package's TypeScript to be served **instrumented**, which only works through a **Vite dev server**
 with Temper's plugin. It never touches a build.
 
-### 1. Add the plugin to your `vite.config`
+### 1. Install the libraries
 
-Temper builds the plugin into one self-contained file, `vite-plugin.mjs`, in the module folder next
-to `module.json`. Nothing to install in your package; load it from the installed module:
+```
+npm install --save-dev istanbul-lib-instrument istanbul-lib-coverage @jridgewell/trace-mapping
+```
+
+`istanbul-lib-instrument` runs in the dev server and instruments your code. The other two run in
+the browser and read the counters back; you hand them to Temper in step 3.
+
+### 2. Add the plugin to your `vite.config`
+
+The plugin is `vite-plugin.mjs`, in the module folder next to `module.json`. Load it from the
+installed module:
 
 ```js
 import { existsSync } from "node:fs";
@@ -188,14 +250,41 @@ export default {
 };
 ```
 
-If Temper is not found the fallback returns no plugins, so the config still works without it.
-`vite-plugin.mjs` is built by `npm run build`, so rebuild Temper after changing the plugin.
+If Temper is not found the fallback returns no plugins, so the config still works without it. If
+`istanbul-lib-instrument` is not installed the plugin loads but does nothing: the Coverage switch
+says what to install.
 
 Options: `temperCoverage({ exclude: [/regex/, …] })`. By default it instruments `src/**/*.ts` of the
 Vite root and leaves out `test`/`tests` folders, `*.test.ts`, `*.d.ts` and `node_modules`. Passing
 `exclude` replaces that list.
 
-### 2. Use it
+### 3. Hand Temper the browser libraries
+
+Temper doesn't carry `istanbul-lib-coverage` or `@jridgewell/trace-mapping`; your package provides
+them through `register()`. Put them in one small file that only the dev server loads:
+
+```ts
+// coverage-libraries.ts
+import libCoverage from "istanbul-lib-coverage";
+import * as traceMapping from "@jridgewell/trace-mapping";
+export { libCoverage, traceMapping };
+```
+
+and give `register()` a loader for it (the `DEV` check keeps both libraries out of a release build):
+
+```ts
+temper.register({
+  id: "my-system",
+  apiVersion: API,
+  files,
+  coverageLibraries: import.meta.env.DEV ? () => import("./coverage-libraries") : undefined
+});
+```
+
+Temper asks for them only when a run finds coverage on. If no package provides them, the coverage
+area says so.
+
+### 4. Use it
 
 1. Open Foundry **through the Vite dev server** (not the plain Foundry port).
 2. In the Temper tab, flip **Coverage** on. The server starts instrumenting and Foundry reloads once.
@@ -208,7 +297,8 @@ Vite root and leaves out `test`/`tests` folders, `*.test.ts`, `*.d.ts` and `node
    `temper-coverage.md`.
 
 If the switch is missing, the tab says why: Foundry was not opened through a dev server that uses
-Temper's plugin.
+Temper's plugin. If `istanbul-lib-instrument` isn't installed the plugin loads but does nothing, and
+the switch says what to install.
 
 ### Things to know about coverage
 
@@ -236,6 +326,7 @@ await temper.run({ namePattern: /initiative/i });      // tests whose full name 
 await temper.run({ files: ["my-system:./attacks.foundry.test.ts"] });
 await temper.run({ testIds: ["…"] });                  // ids as the results show them
 await temper.run({ testTimeout: 15000 });
+await temper.run({ skipComponentTests: true });        // leave out the *.component.* files
 ```
 
 `run()` resolves with `{ total, passed, failed, skipped, pending, failures }` for everything shown in
@@ -251,8 +342,11 @@ named `"<package id>:<path>"`, exactly as the results show them.
 | `run(options?)` | Summary (see above). |
 | `results()` | Live result trees of the current or last run, or `null`. |
 | `onChange(listener)` | Subscribes to result changes; returns the unsubscribe function. |
+| `componentTests()` / `setComponentTests(on)` | Are component test files switched on / switch them (on by default, kept in the browser). |
+| `componentTestFileCount()` | How many registered files are component tests. |
 | `coverageSwitchable()` | Can coverage be switched from here (dev server with the plugin)? |
 | `setCoverage(on)` | Turns instrumenting on or off, then reloads. Rejects with the reason if it cannot. |
+| `coverageMissing()` | What the package must install before coverage works (from the dev server), or empty. |
 | `coverageAvailable()` | Was the code instrumented? |
 | `coverage()` | Totals and per-file figures, or `null` before a run or without instrumenting. |
 | `coverageError()` | Why coverage could not be worked out; empty when fine. |
@@ -271,7 +365,7 @@ const stop = temper.onChange(() => console.log(temper.results()));
 
 ```
 npm install
-npm run build        # builds dist/ (the module) and vite-plugin.mjs (the Vite plugin)
+npm run build        # builds dist/ (the module); vite-plugin.mjs is plain source, not built
 npm run dev          # vite build --watch for the module bundle only
 npm run typecheck    # vue-tsc --noEmit
 node test/smoke.mjs  # after a build: checks the runner core in plain Node, no Foundry
@@ -285,14 +379,17 @@ node test/smoke.mjs  # after a build: checks the runner core in plain Node, no F
 | `src/registry.ts`, `src/version.ts` | Package registration and version compatibility. |
 | `src/coverage*.ts` | Coverage data, report text and the dev-server switch. |
 | `src/ui/` | The Vue results tab. |
-| `plugin/vite-plugin.mjs` | Source of the Vite plugin (built to `vite-plugin.mjs`). |
+| `src/coverage-libs.ts` | Where the libraries a package provides for coverage are held. |
+| `src/features.ts` | The optional-feature switches (component tests). |
+| `vite-plugin.mjs` | The Vite plugin: plain Node source, loads `istanbul-lib-instrument` from the package being served. |
 
 `dist/` is git-ignored; `vite-plugin.mjs` at the root is committed because systems load it from the
-module folder. `API_VERSION` only changes for a breaking change to an already-released API; add a
+module folder. Temper's own devDependencies include the coverage libraries for their types and for
+`test/smoke.mjs`; they are not bundled. `API_VERSION` only changes for a breaking change to an already-released API; add a
 section to [CHANGELOG.md](CHANGELOG.md) when it does.
 
 ## License
 
-Temper is released under the [MIT License](LICENSE). `vite-plugin.mjs` and `dist/` bundle third-party
-packages under their own licences: see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which must
-be shipped alongside them.
+Temper is released under the [MIT License](LICENSE). `dist/` bundles third-party packages (the test
+runner and Vue) under their own licences: see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt),
+which must be shipped alongside it. `vite-plugin.mjs` bundles nothing.
