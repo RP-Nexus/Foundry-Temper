@@ -1,4 +1,4 @@
-import { runTests, summarize } from "./core";
+import { packageTimeout, runTests, summarize } from "./core";
 import { coverageAvailable, coverageData, coverageSummary } from "./coverage";
 import { loadCoverageLibs } from "./coverage-libs";
 import type { CoverageSummary } from "./coverage";
@@ -31,7 +31,8 @@ export interface TemperApi {
   /**
    * Run registered tests (all, or only the given packages, files or tests); resolves with the totals
    * for everything shown in the results. Never throws for failing tests. A call during a run joins it.
-   * `testTimeout` defaults to 5 seconds, or 20 when coverage is on (instrumented code is slower).
+   * `testTimeout` defaults to 5 seconds (or the longest `testTimeout` a package in the run registered
+   * with), or 20 when coverage is on (instrumented code is slower), whichever is longer.
    */
   run(options?: Omit<RunOptions, "onUpdate">): Promise<Summary>;
   /** The live result trees of the current or last run, or null before any run. */
@@ -119,7 +120,9 @@ export function createApi(): TemperApi {
             skipComponentTests: !getState().componentTests,
             // Instrumented code runs several times slower, and a test that builds documents can
             // pass in 2 seconds plain and need 8 with coverage on
-            ...(coverageAvailable() ? { testTimeout: INSTRUMENTED_TEST_TIMEOUT } : {}),
+            ...(coverageAvailable()
+              ? { testTimeout: packageTimeout([INSTRUMENTED_TEST_TIMEOUT, ...getPackages().map(pkg => pkg.testTimeout ?? 0)]) }
+              : {}),
             ...options,
             onUpdate: updated =>
               setState({ files: [...mergeResults(previous, updated, partial)] })

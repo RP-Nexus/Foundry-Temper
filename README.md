@@ -100,7 +100,7 @@ Things to know:
   or `afterEach`). Use throwaway names so a crashed run is easy to spot and remove.
 - **Foundry prepares documents asynchronously** after an update. Wait a beat before reading derived
   data: `await new Promise(r => setTimeout(r, 50))`.
-- **The default timeout is 5 s per test and 10 s per hook.** Pass `{ testTimeout }` to `run()` to
+- **The default timeout is 5 s per test and 10 s per hook.** A package can set its own default with `register({ ..., testTimeout })` (a run of several packages uses the longest). Pass `{ testTimeout }` to `run()` to
   change it, or give one test its own: `it("slow", async () => {…}, 20000)`.
 - Tests run in order, one at a time, and are not shuffled. Hooks stack as in Vitest.
 - A file that registers no tests is reported as a failure. This catches a cached module that did not

@@ -54,6 +54,8 @@ export interface RunOptions {
   /** Called after every test and suite finishes, with the live file trees. */
   onUpdate?: (files: File[]) => void;
   testTimeout?: number;
+  /** @internal The `testTimeout` of each package in this run, so the longest sets the default. */
+  packageTimeouts?: number[];
 }
 
 export interface Summary {
@@ -132,6 +134,11 @@ function leaveOut(task: Task, selected: Set<string>): boolean {
   return anyRuns;
 }
 
+/** The longest `testTimeout` a package in the run asked for, or the default of 5 seconds. */
+export function packageTimeout(timeouts: number[] = []): number {
+  return Math.max(CONFIG.testTimeout, ...timeouts);
+}
+
 class FoundryRunner implements VitestRunner {
   config: VitestRunnerConfig;
   private loaders: Record<string, () => Promise<unknown>>;
@@ -149,7 +156,7 @@ class FoundryRunner implements VitestRunner {
     this.config = {
       ...CONFIG,
       testNamePattern: options.namePattern,
-      testTimeout: options.testTimeout ?? CONFIG.testTimeout
+      testTimeout: options.testTimeout ?? packageTimeout(options.packageTimeouts)
     };
   }
 
@@ -183,6 +190,7 @@ class FoundryRunner implements VitestRunner {
 /** Runs the registered tests in this realm (Foundry's page, or Node for the smoke test). */
 export async function runTests(options: RunOptions = {}): Promise<File[]> {
   const loaders: Record<string, () => Promise<unknown>> = {};
+  const packageTimeouts: number[] = [];
   for (const pkg of getPackages()) {
     if (options.packageIds && !options.packageIds.includes(pkg.id)) continue;
     for (const [path, load] of Object.entries(pkg.files)) {
@@ -191,10 +199,11 @@ export async function runTests(options: RunOptions = {}): Promise<File[]> {
       if (options.skipComponentTests && isComponentTestFile(path)) continue;
       if (options.files && !options.files.includes(key)) continue;
       loaders[key] = load;
+      if (pkg.testTimeout) packageTimeouts.push(pkg.testTimeout);
     }
   }
 
-  const runner = new FoundryRunner(loaders, options);
+  const runner = new FoundryRunner(loaders, { ...options, packageTimeouts });
   const globals = globalsFor();
   const saved = new Map<string, PropertyDescriptor | undefined>();
   for (const [key, value] of Object.entries(globals)) {

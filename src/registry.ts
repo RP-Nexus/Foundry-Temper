@@ -9,6 +9,12 @@ export interface TestPackage {
   apiVersion: string;
   files: Record<string, () => Promise<unknown>>;
   /**
+   * How long one of this package's tests may take, in milliseconds, when the run doesn't ask for
+   * its own `testTimeout`. Default 5000. A package whose tests build documents can need more; a
+   * run that includes several packages uses the longest of them.
+   */
+  testTimeout?: number;
+  /**
    * Gives Temper the libraries coverage needs (`istanbul-lib-coverage` as `libCoverage` and
    * `@jridgewell/trace-mapping` as `traceMapping`), so the package installs them and Temper carries
    * none. Only asked for when a run finds coverage on. Leave it out when you don't use coverage.

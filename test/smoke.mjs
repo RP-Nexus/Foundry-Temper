@@ -14,6 +14,7 @@ import {
   missedFunctions,
   ranges,
   mergeResults,
+  packageTimeout,
   registerPackage,
   provideCoverageLibs,
   resetCoverage,
@@ -299,5 +300,31 @@ assert.deepEqual(
   ["a missile is in flight", undefined],
   "the reason is kept for the test that gave one"
 );
+
+// A package's own testTimeout is the default for a run of it (the run may still ask for another)
+registerPackage({
+  id: "slowpkg",
+  apiVersion: API_VERSION,
+  testTimeout: 8000,
+  files: {
+    "slow.foundry.test.ts": async () => {
+      describe("slow", () => it("takes 5.3 s", async () => { await new Promise(r => setTimeout(r, 5300)); }));
+    }
+  }
+});
+registerPackage({
+  id: "quickpkg",
+  apiVersion: API_VERSION,
+  files: {
+    "quick.foundry.test.ts": async () => {
+      describe("quick", () => it("takes 150 ms", async () => { await new Promise(r => setTimeout(r, 150)); }));
+    }
+  }
+});
+assert.equal(summarize(await runTests({ packageIds: ["slowpkg"] })).failed, 0, "a package's own timeout is the default");
+assert.equal(summarize(await runTests({ packageIds: ["slowpkg"], testTimeout: 50 })).failed, 1, "the run's own testTimeout wins");
+assert.equal(summarize(await runTests({ packageIds: ["quickpkg"], testTimeout: 50 })).failed, 1);
+assert.equal(packageTimeout([8000, 9000]), 9000);
+assert.equal(packageTimeout(), 5000);
 
 console.log("smoke ok");
