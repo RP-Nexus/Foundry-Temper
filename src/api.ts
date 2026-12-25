@@ -2,7 +2,7 @@ import { runTests, summarize } from "./core";
 import { coverageAvailable, coverageData, coverageSummary } from "./coverage";
 import { loadCoverageLibs } from "./coverage-libs";
 import type { CoverageSummary } from "./coverage";
-import { coverageReport } from "./coverage-report";
+import { coverageReport, totalCoverageLine } from "./coverage-report";
 import { mergeResults } from "./merge";
 import type { File, RunOptions, Summary } from "./core";
 import { getPackages, getRefused, registerPackage } from "./registry";
@@ -131,6 +131,8 @@ export function createApi(): TemperApi {
           try {
             if (coverageAvailable()) await loadCoverageLibs(getPackages().map(pkg => pkg.coverageLibraries));
             coverage = coverageSummary();
+            // Failures are logged as they happen; the coverage gets one line when the run is over
+            if (coverage) console.info(`Temper | Coverage: ${totalCoverageLine(coverage)} across ${coverage.files.length} files`);
           } catch (error) {
             coverageError = error instanceof Error ? error.message : String(error);
             console.error("Temper | couldn't work out the coverage:", error);

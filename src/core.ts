@@ -16,7 +16,7 @@ import type {
   VitestRunnerConfig
 } from "@vitest/runner";
 import { getExpect, setCurrentTestName } from "./expect";
-import { failureText } from "./format";
+import { failureText, skipReason } from "./format";
 import { isComponentTestFile } from "./features";
 import { getPackages } from "./registry";
 
@@ -65,6 +65,8 @@ export interface Summary {
   /** Not finished: waiting to run or running now. Always 0 once a run is over. */
   pending: number;
   failures: { name: string; message: string }[];
+  /** Every skipped test with the reason it gave (`ctx.skip(condition, "reason")`), when it gave one */
+  skips: { name: string; reason?: string }[];
 }
 
 const CONFIG: VitestRunnerConfig = {
@@ -225,7 +227,8 @@ export function summarize(files: File[]): Summary {
     failed: 0,
     skipped: 0,
     pending: 0,
-    failures: []
+    failures: [],
+    skips: []
   };
   for (const file of files) {
     let inFile = 0;
@@ -242,6 +245,7 @@ export function summarize(files: File[]): Summary {
         });
       } else if (state === "skip" || state === "todo" || test.mode === "skip" || test.mode === "todo") {
         summary.skipped++;
+        summary.skips.push({ name: test.fullName ?? test.name, reason: skipReason(test) });
       } else {
         // No result yet, or still running
         summary.pending++;

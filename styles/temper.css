@@ -42,6 +42,7 @@
 .tp-root .tp-toolbar button:disabled { opacity: 0.4; cursor: default; }
 .tp-root .tp-err { margin: 0.1rem 0 0.2rem; }
 .tp-root .tp-copy { cursor: copy; }
+.tp-root .tp-note { margin: 0.1rem 0 0.2rem; color: #888; font-size: 0.8em; font-style: italic; }
 .tp-root .tp-copy:hover { background: #c0392b22; }
 
 /* Coverage */

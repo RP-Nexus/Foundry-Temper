@@ -35,6 +35,7 @@ const RUN_LABEL = {
   <li v-if="node.kind === 'test'" :class="STATE_CLASS[node.state]">
     {{ node.name }}
     <button type="button" class="tp-go" :title="RUN_LABEL.test" @click.stop="runTarget(node.run)">▶</button>
+    <div v-if="node.note" class="tp-note">{{ node.note }}</div>
     <div v-if="node.error" class="tp-err tp-copy" title="Click to copy the error" @click="copyFailure(node)">
       {{ node.error }}
     </div>

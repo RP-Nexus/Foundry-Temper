@@ -53,7 +53,11 @@ Notes:
 - A call to run while a run is going joins that run; runs never overlap.
 - Failures are also logged to the browser console in full as they happen (`Temper | ✘ …`).
 - The summary line reads `N passed, N failed, N skipped`, plus `N to run` while a run is in
-  progress. *Skipped* only means skipped on purpose (`it.skip`, `it.todo`).
+  progress. *Skipped* only means skipped on purpose (`it.skip`, `it.todo`, or a test that skips itself).
+- A skipped test shows a grey ○. When it said why, the reason is shown under it, and **Copy skipped**
+  copies every skipped test with its reason, one per line. To give a reason, skip from inside the test
+  or a `beforeEach`: `ctx.skip(condition, "why")` (`it("…", ctx => { ctx.skip(busy, "a missile is in flight"); … })`).
+  `it.skip` and `describe.skip` have nowhere to put a reason, so those show a bare ○.
 
 ## Write tests
 
@@ -329,8 +333,8 @@ await temper.run({ testTimeout: 15000 });
 await temper.run({ skipComponentTests: true });        // leave out the *.component.* files
 ```
 
-`run()` resolves with `{ total, passed, failed, skipped, pending, failures }` for everything shown in
-the results, and never throws for a failing test. `failures` is `[{ name, message }]`. `files` are
+`run()` resolves with `{ total, passed, failed, skipped, pending, failures, skips }` for everything shown in
+the results, and never throws for a failing test. `failures` is `[{ name, message }]`, and `skips` is `[{ name, reason? }]` (the reason is only there when the test gave one). `files` are
 named `"<package id>:<path>"`, exactly as the results show them.
 
 | Member | Returns |

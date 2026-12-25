@@ -1,5 +1,5 @@
 import type { File, Task, Test } from "@vitest/runner";
-import { failureText, stripAnsi, testTitle } from "../format";
+import { failureText, skipReason, stripAnsi, testTitle } from "../format";
 
 export type NodeState = "pass" | "fail" | "run" | "skip" | "pending";
 
@@ -23,6 +23,10 @@ export interface NodeView {
   errorText?: string;
   /** For a failed test: one single-line entry per error ("path › group › test: message") */
   errorLines?: string[];
+  /** For a skipped test: why, when the test said (`ctx.skip(condition, "reason")`) */
+  note?: string;
+  /** For a skipped test: one single-line entry ("path › group › test: reason") */
+  skipLine?: string;
   children?: NodeView[];
   /** What this row's run button runs */
   run: RunTarget;
@@ -55,6 +59,21 @@ function errorLinesOf(test: Test): string[] {
   });
 }
 
+/** Every skipped test in display order, one per line, with its reason when it gave one */
+export function allSkipLines(rows: NodeView[]): string[] {
+  return rows.flatMap(row => [
+    ...(row.skipLine ? [row.skipLine] : []),
+    ...allSkipLines(row.children ?? [])
+  ]);
+}
+
+/** A skipped test on one line, led by its name: "path › group › test: reason" */
+function skipLineOf(test: Test): string {
+  const title = testTitle(test);
+  const note = skipReason(test);
+  return note ? `${title}: ${note}` : `${title}: skipped, no reason given`;
+}
+
 /** Every error of every failed test, in display order, one per line, for copying in one go */
 export function allErrorLines(rows: NodeView[]): string[] {
   return rows.flatMap(row => [
@@ -74,6 +93,8 @@ function nodeOf(task: Task, filepath: string, isFile: boolean): NodeView {
       error: state === "fail" ? stripAnsi(task.result?.errors?.[0]?.message ?? "") : undefined,
       errorText: state === "fail" ? failureText(task as Test) : undefined,
       errorLines: state === "fail" ? errorLinesOf(task as Test) : undefined,
+      note: state === "skip" ? skipReason(task as Test) : undefined,
+      skipLine: state === "skip" ? skipLineOf(task as Test) : undefined,
       run: { files: [filepath], testIds: [task.id] }
     };
   }

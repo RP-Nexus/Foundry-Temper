@@ -59,7 +59,8 @@ const toggleFile = (path: string): void => {
     <details v-if="coverage" class="tp-cov">
       <summary>
         Coverage:
-        <b>{{ pct(coverage.total.lines) }}</b> lines ·
+        <b>{{ pct(coverage.total.lines) }}</b> lines
+        ({{ coverage.total.lines.covered.toLocaleString() }} of {{ coverage.total.lines.total.toLocaleString() }}) ·
         {{ pct(coverage.total.statements) }} statements ·
         {{ pct(coverage.total.branches) }} branches ·
         {{ pct(coverage.total.functions) }} functions

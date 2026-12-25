@@ -8,7 +8,8 @@ Nothing has been released yet, so everything so far is part of 1.0.0.
 
 - `register({ id, apiVersion, files })`, `run(options)`, `results()`, `onChange(listener)`, `packages()`, `refused()`, `isCompatible(version)`, `version`.
 - `run()` options: `packageIds`, `files` (exact names as the results show them, "<package id>:<path>"), `testIds`, `fileFilter`, `namePattern`, `testTimeout`. A run of part of the tests keeps the earlier results of everything it did not run, and `run()` resolves with the totals for all of it.
-- The summary has `passed`, `failed`, `skipped` (only what was skipped on purpose), `pending` (not finished) and `failures`.
+- The summary has `passed`, `failed`, `skipped` (only what was skipped on purpose), `pending` (not finished) `failures`, and `skips` (each skipped test with the reason it gave through `ctx.skip(condition, "reason")`, when it gave one). The results show the reason under a skipped test and **Copy skipped** copies them all.
+- When coverage is on, a run ends with one console line giving the total (`Temper | Coverage: lines 21.1% (10010/47377) · statements … across 550 files`), and the results' coverage line shows the line counts too.
 - Test files use `describe`, `it`, `test`, `expect`, `beforeAll`, `afterAll`, `beforeEach` and `afterEach` as globals while a run is in progress.
 - `temperReady` fires once at `init`; the API is also on `globalThis.temper` as soon as the module's script runs.
 - A loader must return a freshly evaluated module on every run (a cached module registers nothing; the run reports that file as failed).

@@ -11,6 +11,15 @@ export function stripAnsi(text: string): string {
   return text.replace(ANSI, "");
 }
 
+/**
+ * Why a test was skipped, when it said (`ctx.skip(condition, "reason")`). The runner stores the
+ * reason on the result as `note`, but its types don't declare it.
+ */
+export function skipReason(test: Test): string | undefined {
+  const note = (test.result as { note?: string } | undefined)?.note?.trim();
+  return note || undefined;
+}
+
 /** "path › group › test": names a test for a log line or a copied error */
 export function testTitle(test: Test): string {
   const names = [test.name];

@@ -273,4 +273,31 @@ const withoutComponents = await runTests({ packageIds: ["components"], skipCompo
 assert.equal(componentLoads, 1, "not loaded at all when skipped");
 assert.equal(summarize(withoutComponents).total, 1);
 
+// a test that skips itself says why: the reason is kept with the skip
+registerPackage({
+  id: "reasons",
+  apiVersion: API_VERSION,
+  files: {
+    "r.foundry.test.ts": async () => {
+      describe("scene", () => {
+        beforeEach(ctx => ctx.skip(true, "a missile is in flight"));
+        it("moves the missile", () => {});
+      });
+      describe("plain", () => {
+        it("runs", () => {});
+        it.skip("is skipped with no reason", () => {});
+      });
+    }
+  }
+});
+const reasoned = summarize(await runTests({ packageIds: ["reasons"] }));
+assert.equal(reasoned.skipped, 2);
+assert.equal(reasoned.passed, 1);
+assert.equal(reasoned.failed, 0);
+assert.deepEqual(
+  reasoned.skips.map(skip => skip.reason),
+  ["a missile is in flight", undefined],
+  "the reason is kept for the test that gave one"
+);
+
 console.log("smoke ok");

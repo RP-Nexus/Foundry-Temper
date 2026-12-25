@@ -4,7 +4,7 @@ import CoveragePanel from "./CoveragePanel.vue";
 import FeatureSwitch from "./FeatureSwitch.vue";
 import TreeNode from "./TreeNode.vue";
 import { copyText } from "./copy-text";
-import { allErrorLines, failedTarget } from "./snapshot";
+import { allErrorLines, allSkipLines, failedTarget } from "./snapshot";
 import type { RunTarget } from "./snapshot";
 import { coverage, meta, summary, tree } from "./view-store";
 
@@ -53,6 +53,16 @@ const coverageHint = computed(() => {
 
 const failed = computed(() => failedTarget(tree.value));
 const errorLines = computed(() => allErrorLines(tree.value));
+const skipLines = computed(() => allSkipLines(tree.value));
+
+/** Copies every skipped test with the reason it gave, one per line */
+async function copySkipped(): Promise<void> {
+  const lines = skipLines.value;
+  if (!lines.length) return;
+  const ok = await copyText(lines.join("\n"));
+  if (ok) ui.notifications?.info(`Temper | Copied ${lines.length} skipped test${lines.length === 1 ? "" : "s"} to the clipboard`);
+  else ui.notifications?.warn("Temper | Could not copy the skipped tests");
+}
 
 /** Copies every error from the run, one per line */
 async function copyErrors(): Promise<void> {
@@ -83,6 +93,14 @@ async function copyErrors(): Promise<void> {
         @click="copyErrors"
       >
         Copy errors
+      </button>
+      <button
+        type="button"
+        :disabled="!skipLines.length"
+        title="Copy every skipped test with the reason it gave, one per line"
+        @click="copySkipped"
+      >
+        Copy skipped
       </button>
       <span>API {{ meta.version }} · {{ meta.packages.join(", ") || "no packages" }}</span>
       <span class="tp-summary">{{ summaryText }}</span>
