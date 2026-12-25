@@ -132,7 +132,7 @@ export function createApi(): TemperApi {
             if (coverageAvailable()) await loadCoverageLibs(getPackages().map(pkg => pkg.coverageLibraries));
             coverage = coverageSummary();
             // Failures are logged as they happen; the coverage gets one line when the run is over
-            if (coverage) console.info(`Temper | Coverage: ${totalCoverageLine(coverage)} across ${coverage.files.length} files`);
+            if (coverage) console.info(`Temper | Total coverage: ${totalCoverageLine(coverage)}`);
           } catch (error) {
             coverageError = error instanceof Error ? error.message : String(error);
             console.error("Temper | couldn't work out the coverage:", error);

@@ -58,12 +58,11 @@ const toggleFile = (path: string): void => {
     <p v-if="coverageError" class="tp-err">Coverage failed: {{ coverageError }}</p>
     <details v-if="coverage" class="tp-cov">
       <summary>
-        Coverage:
-        <b>{{ pct(coverage.total.lines) }}</b> lines
-        ({{ coverage.total.lines.covered.toLocaleString() }} of {{ coverage.total.lines.total.toLocaleString() }}) ·
-        {{ pct(coverage.total.statements) }} statements ·
+        Total coverage:
+        <b>{{ pct(coverage.total.lines) }}</b>
+        ({{ pct(coverage.total.statements) }} statements ·
         {{ pct(coverage.total.branches) }} branches ·
-        {{ pct(coverage.total.functions) }} functions
+        {{ pct(coverage.total.functions) }} functions)
       </summary>
       <div class="tp-cov-tools">
         <input v-model="filter" type="search" placeholder="Filter files" />

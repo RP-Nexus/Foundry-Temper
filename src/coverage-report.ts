@@ -4,10 +4,15 @@ import type { CoverageMetric, CoverageSummary } from "./coverage";
 const pct = (metric: CoverageMetric): string =>
   metric.pct === null ? "-" : `${metric.pct.toFixed(1)}%`;
 
-/** The total coverage on one line: "lines 21.1% (10010/47377) · statements … · branches … · functions …" */
+/** The one number for how much of the code the tests run: the share of all counted lines that ran ("21.1%") */
+export function totalCoverage(summary: CoverageSummary): string {
+  return pct(summary.total.lines);
+}
+
+/** The total first, then how the other measures stand: "21.1% (statements 20.4% · branches 14.2% · functions 24.4%)" */
 export function totalCoverageLine(summary: CoverageSummary): string {
   const { total } = summary;
-  return `lines ${pct(total.lines)} (${total.lines.covered}/${total.lines.total}) · statements ${pct(total.statements)} · branches ${pct(total.branches)} · functions ${pct(total.functions)}`;
+  return `${totalCoverage(summary)} (statements ${pct(total.statements)} · branches ${pct(total.branches)} · functions ${pct(total.functions)})`;
 }
 
 /** [3, 4, 5, 9] -> "3-5, 9" */
@@ -47,7 +52,8 @@ export function coverageReport(summary: CoverageSummary): string {
   const out: string[] = [
     "# Coverage report (Temper)",
     "",
-    `Total: ${totalCoverageLine(summary)}`,
+    `Total coverage: ${totalCoverageLine(summary)}`,
+    `${summary.total.lines.covered} of ${summary.total.lines.total} lines ran.`,
     `${summary.files.length} files counted, ${summary.files.length - rows.length} fully covered, ${rows.length} with gaps below (most lines not run first).`,
     "",
     "missed = lines that never ran. partial = lines that ran but a branch (an if/else side, a ?:, a &&) did not. functions = never called. Line numbers are in the original TypeScript.",
