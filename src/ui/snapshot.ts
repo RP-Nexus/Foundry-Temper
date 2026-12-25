@@ -1,5 +1,5 @@
 import type { File, Task, Test } from "@vitest/runner";
-import { failureText, skipReason, stripAnsi, testTitle } from "../format";
+import { failureText, groupErrorLines, groupFailureText, hasOwnError, skipReason, stripAnsi, testTitle } from "../format";
 
 export type NodeState = "pass" | "fail" | "run" | "skip" | "pending";
 
@@ -109,6 +109,12 @@ function nodeOf(task: Task, filepath: string, isFile: boolean): NodeView {
     run: { files: [filepath] }
   };
   if (!isFile) node.run = { files: [filepath], testIds: testIdsUnder(node) };
+  // A hook of this group failed (beforeAll, afterAll): that is its own failure, apart from its tests
+  if (hasOwnError(task)) {
+    node.error = stripAnsi(task.result?.errors?.[0]?.message ?? "");
+    node.errorText = groupFailureText(task);
+    node.errorLines = groupErrorLines(task);
+  }
   return node;
 }
 

@@ -17,7 +17,51 @@ export function stripAnsi(text: string): string {
  */
 export function skipReason(test: Test): string | undefined {
   const note = (test.result as { note?: string } | undefined)?.note?.trim();
-  return note || undefined;
+  if (note) return note;
+  // A group whose beforeAll failed has all its tests skipped by the runner, with no note of their own
+  const failed = failedGroupOf(test);
+  return failed ? `a hook of "${failed.name}" failed: ${oneLine(failed.result?.errors?.[0]?.message ?? "")}` : undefined;
+}
+
+const oneLine = (text: string): string => stripAnsi(text).replace(/\s*\n\s*/g, " ").trim();
+
+/** Has this group (or file) an error of its own, from a hook (beforeAll, afterAll)? A failed test doesn't put one here. */
+export function hasOwnError(group: Task): boolean {
+  return (group.result?.errors?.length ?? 0) > 0;
+}
+
+/** The nearest group or file around a task that has an error of its own */
+function failedGroupOf(task: Task): Task | undefined {
+  let parent: Task | undefined = task.suite ?? task.file;
+  while (parent) {
+    if (hasOwnError(parent)) return parent;
+    parent = parent.suite ?? (parent.file !== parent ? parent.file : undefined);
+  }
+  return undefined;
+}
+
+/** "path › group": names a group or file for a log line or a copied error */
+export function groupTitle(group: Task): string {
+  const names: string[] = [];
+  let parent: Task | undefined = group.type === "suite" ? group : undefined;
+  while (parent && parent.type === "suite" && parent.name) {
+    names.unshift(parent.name);
+    parent = parent.suite;
+  }
+  const file = group.file?.filepath ?? "";
+  return file ? [file, ...names].join(" › ") : names.join(" › ");
+}
+
+/** A group's own errors as text: its name, then each error with everything */
+export function groupFailureText(group: Task): string {
+  const errors = group.result?.errors ?? [];
+  return `${groupTitle(group)}\n\n${errors.map(formatError).join("\n\n")}`;
+}
+
+/** A group's own errors, each on one line, led by the group's name */
+export function groupErrorLines(group: Task): string[] {
+  const title = groupTitle(group);
+  return (group.result?.errors ?? []).map(error => `${title}: ${oneLine(`${error.name ?? "Error"}: ${error.message}`)}`);
 }
 
 /** "path › group › test": names a test for a log line or a copied error */

@@ -327,4 +327,31 @@ assert.equal(summarize(await runTests({ packageIds: ["quickpkg"], testTimeout: 5
 assert.equal(packageTimeout([8000, 9000]), 9000);
 assert.equal(packageTimeout(), 5000);
 
+// A hook that fails (beforeAll, afterAll) is a failure of its group, and says so on the skipped tests
+registerPackage({
+  id: "hooks",
+  apiVersion: API_VERSION,
+  files: {
+    "hooks.foundry.test.ts": async () => {
+      describe("setup breaks", () => {
+        beforeAll(() => { throw new Error("no actor"); });
+        it("never runs", () => {});
+      });
+      describe("cleanup breaks", () => {
+        afterAll(() => { throw new Error("could not clean up"); });
+        it("runs fine", () => {});
+      });
+    }
+  }
+});
+const realErr = console.error;
+console.error = () => {};
+const hooked = summarize(await runTests({ packageIds: ["hooks"] }));
+console.error = realErr;
+assert.equal(hooked.passed, 1);
+assert.equal(hooked.skipped, 1);
+assert.equal(hooked.failed, 2, "each failed hook counts as a failure");
+assert.deepEqual(hooked.failures.map(f => f.message).sort(), ["could not clean up", "no actor"]);
+assert.match(hooked.skips[0].reason, /setup breaks.*failed: no actor/);
+
 console.log("smoke ok");

@@ -16,7 +16,7 @@ import type {
   VitestRunnerConfig
 } from "@vitest/runner";
 import { getExpect, setCurrentTestName } from "./expect";
-import { failureText, skipReason } from "./format";
+import { failureText, groupFailureText, groupTitle, hasOwnError, skipReason } from "./format";
 import { isComponentTestFile } from "./features";
 import { getPackages } from "./registry";
 
@@ -153,10 +153,14 @@ class FoundryRunner implements VitestRunner {
     this.loaders = loaders;
     this.onUpdate = options.onUpdate;
     this.selected = options.testIds ? new Set(options.testIds) : null;
+    const testTimeout = options.testTimeout ?? packageTimeout(options.packageTimeouts);
     this.config = {
       ...CONFIG,
       testNamePattern: options.namePattern,
-      testTimeout: options.testTimeout ?? packageTimeout(options.packageTimeouts)
+      testTimeout,
+      // A hook that builds what the tests need (a character, its items) is as slow as a test: never
+      // give it less time than a test gets
+      hookTimeout: Math.max(CONFIG.hookTimeout, testTimeout)
     };
   }
 
@@ -182,7 +186,9 @@ class FoundryRunner implements VitestRunner {
     this.onUpdate?.(this.files);
   }
 
-  onAfterRunSuite(): void {
+  onAfterRunSuite(suite: Task): void {
+    // A hook that failed (beforeAll, afterAll) is logged like a failed test
+    if (hasOwnError(suite)) console.error(`Temper | ✘ ${groupFailureText(suite)}`);
     this.onUpdate?.(this.files);
   }
 }
@@ -229,6 +235,13 @@ function walk(task: Task, visit: (test: Test) => void): void {
   else if ("tasks" in task) for (const child of task.tasks) walk(child, visit);
 }
 
+/** Calls back for every group (and the file) that has an error of its own */
+function walkGroups(task: Task, visit: (group: Task) => void): void {
+  if (task.type === "test") return;
+  if (hasOwnError(task)) visit(task);
+  if ("tasks" in task) for (const child of task.tasks) walkGroups(child, visit);
+}
+
 export function summarize(files: File[]): Summary {
   const summary: Summary = {
     total: 0,
@@ -260,6 +273,18 @@ export function summarize(files: File[]): Summary {
         summary.pending++;
       }
     });
+    // A group whose own hook failed: its tests are skipped (beforeAll) or passed (afterAll), so the
+    // failure would otherwise be nowhere in the totals
+    if (inFile > 0) {
+      walkGroups(file, group => {
+        summary.total++;
+        summary.failed++;
+        summary.failures.push({
+          name: groupTitle(group),
+          message: group.result?.errors?.[0]?.message ?? "a hook failed"
+        });
+      });
+    }
     // A file that registered nothing is a mistake (e.g. a cached module that didn't run again)
     if (inFile === 0) {
       summary.total++;

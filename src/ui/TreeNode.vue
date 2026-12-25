@@ -45,6 +45,9 @@ const RUN_LABEL = {
       {{ node.name }}
       <button type="button" class="tp-go" :title="RUN_LABEL[node.kind]" @click="runTarget(node.run)">▶</button>
     </div>
+    <div v-if="node.error" class="tp-err tp-copy" title="Click to copy the error" @click="copyFailure(node)">
+      {{ node.error }}
+    </div>
     <ul>
       <TreeNode v-for="child in node.children" :key="child.id" :node="child" />
     </ul>
